@@ -1,0 +1,8 @@
+/.idea
+/allure-report
+/allure-results
+/execution-summary
+/performanceReport
+generate_allure_report.sh
+/target
+src/test/resources/testDataFiles/auth.json

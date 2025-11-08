@@ -1,0 +1,57 @@
+name: android tests
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: maven
+
+    - name: Replace Tokens
+      run: |
+        sed -i'' "s/\"username\": \"\"/\"username\": \"${{ secrets.LAMDATEST_USER }}\""/g" src/test/resources/testDataFiles/lambdaTestCredentials.json
+        sed -i'' "s/\"accessKey\": \"\"/\"accessKey\": \"${{ secrets.LAMDATEST_KEY }}\""/g" src/test/resources/testDataFiles/lambdaTestCredentials.json
+        sed -i'' "s/\"email\": \"\"/\"email\": \"${{ secrets.ANYLIST_EMAIL }}\""/g" src/test/resources/testDataFiles/auth.json
+        sed -i'' "s/\"password\": \"\"/\"password\": \"${{ secrets.ANYLIST_PASSWORD }}\""/g" src/test/resources/testDataFiles/auth.json
+      env:
+        LAMDATEST_USER: ${{ secrets.LAMDATEST_USER }}
+        LAMDATEST_KEY: ${{ secrets.LAMDATEST_KEY }}
+        ANYLIST_EMAIL: ${{ secrets.ANYLIST_EMAIL }}
+        ANYLIST_PASSWORD: ${{ secrets.ANYLIST_PASSWORD }}
+
+    - name: Run Android Tests
+      continue-on-error: true
+      run: mvn clean test -DexcludedGroups="permissions" -Ddestination="lambdaAndroid"
+
+    - name: Run iOS Tests
+      continue-on-error: true
+      run: mvn test -DexcludedGroups="permissions" -Ddestination="lambdaIOS"
+
+    - name: Publish Test Results
+      uses: dorny/test-reporter@v1
+      if: always()
+      with:
+        name: JUnit Reports
+        path: "**/surefire-reports/TEST-*.xml"
+        reporter: java-junit
+        fail-on-error: false
+
+    - name: Upload Allure Report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: AllureReport
+        path: allure-report

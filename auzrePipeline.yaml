@@ -1,0 +1,87 @@
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - name: CredentialsDirectory
+    value: $(System.DefaultWorkingDirectory)/src/test/resources/testDataFiles
+  - group: LamdaTestCredentials
+
+jobs:
+  - job: TestExecution
+    displayName: 'Run Mobile Tests and Create Work Items'
+    steps:
+      - task: replacetokens@6
+        displayName: Replace Tokens
+        inputs:
+          root: '$(CredentialsDirectory)'
+          sources: |
+            lambdaTestCredentials.json
+            auth.json
+          addBOM: true
+          escape: 'off'
+          missingVarAction: 'keep'
+          missingVarLog: 'off'
+          ifNoFilesFound: 'warn'
+
+      # Run Android Tests - Continue on Error
+      - task: Maven@4
+        displayName: 'Run Android Tests'
+        continueOnError: true
+        inputs:
+          mavenPomFile: 'pom.xml'
+          goals: 'clean test'
+          options: '-DexcludedGroups="permissions" -Ddestination="lambdaAndroid"'
+          mavenOptions: '-Xmx3072m'
+          javaHomeOption: 'JDKVersion'
+          jdkVersionOption: '1.21'
+          jdkArchitectureOption: 'x64'
+          publishJUnitResults: false
+          testResultsFiles: '**/surefire-reports/TEST-*.xml'
+
+      # Run iOS Tests - Continue on Error
+      - task: Maven@4
+        displayName: 'Run iOS Tests'
+        continueOnError: true
+        inputs:
+          mavenPomFile: 'pom.xml'
+          goals: 'test'
+          options: '-DexcludedGroups="permissions" -Ddestination="lambdaIOS"'
+          mavenOptions: '-Xmx3072m'
+          javaHomeOption: 'JDKVersion'
+          jdkVersionOption: '1.21'
+          jdkArchitectureOption: 'x64'
+          publishJUnitResults: false
+          testResultsFiles: '**/surefire-reports/TEST-*.xml'
+
+      # Publish Test Results
+      - task: PublishTestResults@2
+        displayName: 'Publish Test Results'
+        condition: always()
+        inputs:
+          testResultsFormat: 'JUnit'
+          testResultsFiles: '**/surefire-reports/TEST-*.xml'
+          failTaskOnFailedTests: false
+          mergeTestResults: true
+          publishRunAttachments: true
+
+      # Archive reports
+      - task: ArchiveFiles@2
+        condition: always()
+        displayName: 'Archive Allure Report'
+        inputs:
+          rootFolderOrFile: '$(System.DefaultWorkingDirectory)/allure-report'
+          includeRootFolder: true
+          archiveType: 'zip'
+          archiveFile: '$(Build.ArtifactStagingDirectory)/AllureReport.zip'
+
+      # Publish artifacts
+      - task: PublishPipelineArtifact@1
+        displayName: 'Publish Test Report'
+        condition: always()
+        inputs:
+          targetPath: '$(Build.ArtifactStagingDirectory)/AllureReport.zip'
+          artifactName: 'Result Report'
+          publishLocation: 'pipeline'
